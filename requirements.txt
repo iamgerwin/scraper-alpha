@@ -1,0 +1,4 @@
+# Core dependencies for scraper-alpha
+requests>=2.31.0
+pymysql>=1.1.0
+PyYAML>=6.0.1
