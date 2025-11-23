@@ -1,25 +1,24 @@
 #!/usr/bin/env python3
 """
-Script to scrape SWC Holiday Spree user data and store in MariaDB database.
+Script to scrape SWC Holiday Spree user data and store in SQLite database.
 """
 import sys
 import time
 import uuid
 import os
+import sqlite3
 from datetime import datetime
 from typing import Optional, Dict, Any
 from pathlib import Path
 
 try:
     import requests
-    import pymysql
     import yaml
 except ImportError:
     print("Missing required packages. Installing...")
     import subprocess
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "requests", "pymysql", "pyyaml"])
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "requests", "pyyaml"])
     import requests
-    import pymysql
     import yaml
 
 
@@ -72,6 +71,28 @@ def generate_uuid7() -> str:
     return str(uuid.UUID(int=uuid_int))
 
 
+def init_database(db_path: str) -> None:
+    """
+    Initialize the SQLite database with schema from schema_sqlite.sql.
+
+    Args:
+        db_path: Path to the SQLite database file
+    """
+    schema_file = "schema_sqlite.sql"
+    if not os.path.exists(schema_file):
+        print(f"Error: Schema file '{schema_file}' not found.")
+        sys.exit(1)
+
+    with open(schema_file, 'r') as f:
+        schema_sql = f.read()
+
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+    cursor.executescript(schema_sql)
+    conn.commit()
+    conn.close()
+
+
 def fetch_user_data(user_id: int, config: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """
     Fetch user data from the API.
@@ -121,9 +142,9 @@ def log_audit_trail(cursor, id_external: int, field_name: str, old_value: Any, n
         audit_id = generate_uuid7()
 
         sql = """
-            INSERT INTO `audit_trail`
-            (`id`, `id_external`, `field_name`, `old_value`, `new_value`, `change_type`)
-            VALUES (%s, %s, %s, %s, %s, %s)
+            INSERT INTO audit_trail
+            (id, id_external, field_name, old_value, new_value, change_type)
+            VALUES (?, ?, ?, ?, ?, ?)
         """
 
         values = (
@@ -160,9 +181,9 @@ def upsert_user_data(cursor, user_data: Dict[str, Any]) -> bool:
 
         # Check if record exists
         check_sql = """
-            SELECT `full_name`, `email_address`, `number_of_entries`, `accumulated_amount`
-            FROM `swc_data`
-            WHERE `id_external` = %s
+            SELECT full_name, email_address, number_of_entries, accumulated_amount
+            FROM swc_data
+            WHERE id_external = ?
         """
         cursor.execute(check_sql, (id_external,))
         existing_record = cursor.fetchone()
@@ -171,15 +192,14 @@ def upsert_user_data(cursor, user_data: Dict[str, Any]) -> bool:
             # Record exists - perform update and track changes
             old_full_name, old_email, old_entries, old_amount = existing_record
 
-            # Update the record
+            # Update the record (note: trigger will update updated_at automatically)
             update_sql = """
-                UPDATE `swc_data`
-                SET `full_name` = %s,
-                    `email_address` = %s,
-                    `number_of_entries` = %s,
-                    `accumulated_amount` = %s,
-                    `updated_at` = CURRENT_TIMESTAMP
-                WHERE `id_external` = %s
+                UPDATE swc_data
+                SET full_name = ?,
+                    email_address = ?,
+                    number_of_entries = ?,
+                    accumulated_amount = ?
+                WHERE id_external = ?
             """
             cursor.execute(update_sql, (new_full_name, new_email, new_entries, new_amount, id_external))
 
@@ -203,9 +223,9 @@ def upsert_user_data(cursor, user_data: Dict[str, Any]) -> bool:
             uuid7_id = generate_uuid7()
 
             insert_sql = """
-                INSERT INTO `swc_data`
-                (`id`, `id_external`, `full_name`, `email_address`, `number_of_entries`, `accumulated_amount`)
-                VALUES (%s, %s, %s, %s, %s, %s)
+                INSERT INTO swc_data
+                (id, id_external, full_name, email_address, number_of_entries, accumulated_amount)
+                VALUES (?, ?, ?, ?, ?, ?)
             """
             cursor.execute(insert_sql, (uuid7_id, id_external, new_full_name, new_email, new_entries, new_amount))
 
@@ -229,6 +249,7 @@ def main():
 
     # Extract database configuration
     db_config = config['database']
+    db_path = db_config.get('path', 'scrape-data.db')
 
     # Extract scraping configuration
     scraping_config = config['scraping']
@@ -236,14 +257,21 @@ def main():
     MAX_CONSECUTIVE_404 = scraping_config['max_consecutive_404']
     RATE_LIMIT_DELAY = scraping_config['rate_limit_delay']
 
+    print(f"Initializing SQLite database: {db_path}...")
+
+    # Initialize database with schema if needed
+    if not os.path.exists(db_path):
+        print("Database doesn't exist. Creating with schema...")
+        init_database(db_path)
+
     print("Connecting to database...")
 
     try:
         # Connect to database
-        connection = pymysql.connect(**db_config)
+        connection = sqlite3.connect(db_path)
         cursor = connection.cursor()
 
-        print(f"Connected to database: {db_config['database']}")
+        print(f"Connected to database: {db_path}")
         print(f"Starting adaptive data scraping (auto-detecting range)...")
         print(f"Stop condition: {MAX_CONSECUTIVE_404} consecutive 404 errors\n")
 
@@ -265,7 +293,7 @@ def main():
                 consecutive_404_count = 0
 
                 # Check if record exists to determine if it's an insert or update
-                check_sql = "SELECT COUNT(*) FROM `swc_data` WHERE `id_external` = %s"
+                check_sql = "SELECT COUNT(*) FROM swc_data WHERE id_external = ?"
                 cursor.execute(check_sql, (user_data["id"],))
                 record_exists = cursor.fetchone()[0] > 0
 
@@ -309,7 +337,7 @@ def main():
         print(f"Total: {success_count + fail_count}")
         print(f"{'='*60}")
 
-    except pymysql.Error as e:
+    except sqlite3.Error as e:
         print(f"Database error: {e}")
         sys.exit(1)
 
