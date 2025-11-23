@@ -48,7 +48,8 @@ scraper-alpha/
 
 3. **Set up the database**
    ```bash
-   mysql -u root -p < schema.sql
+   # Database will be created automatically using schema_sqlite.sql
+   # Or manually: sqlite3 scraper-data.db < schema_sqlite.sql
    ```
 
 4. **Configure the scraper**

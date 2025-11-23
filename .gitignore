@@ -76,3 +76,8 @@ exports/
 
 # OS
 Thumbs.db
+
+# Database backup files
+*.sql
+*.bak
+*.backup
