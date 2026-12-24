@@ -110,3 +110,56 @@ ID:  1  2  3  4  5  6 ... 148 149 150 151 ... 189 190 191 192 ... 220
 - ✅ Handles sparse ID distributions gracefully
 - ✅ Self-optimizing based on actual data
 - ✅ Easy to tune via configuration
+
+---
+
+## 2026 Site Updates (verified recon, Dec 2026)
+
+The 2026 edition of the raffle changed several assumptions above.
+
+### IDs are no longer dense from 1
+
+`userId=1` returns 404 in 2026 while IDs in the low thousands exist, so the
+"sequential integers starting from 1" assumption no longer holds. Recommended
+approach now:
+
+1. **Binary-search the current max ID first** — probe exponentially
+   (1000, 2000, 4000, …) until a stable 404 band, then narrow to the boundary.
+   ~30 requests give a known ceiling regardless of roster size.
+2. **Sweep 1 → max with a HIGH consecutive-404 tolerance** — gaps are expected
+   anywhere in the range; a miss inside the known range is a removed account,
+   not the end of data.
+3. **Persist `max_id` and swept bounds in scraper state** — incremental runs
+   then only probe beyond the known ceiling instead of rescanning the range.
+
+### Response-shape details
+
+- A miss is not just a status code: the 404 body is JSON too —
+  `{"success":false,"error":"User not found"}`. Branch on both shapes.
+- `accumulated_amount` arrives as a **decimal string** (e.g. `"727.00"`) —
+  parse with a decimal type, never float arithmetic.
+- The user object now also returns `birthdate`, `age`, `gender`,
+  `complete_address` (see the schema evolution block in `schema.sql`).
+
+### Login is cosmetic for read access
+
+The site's `POST /api/login` returns only identity fields; the frontend stores
+that response in `sessionStorage` and the dashboard then reads data from the
+same unauthenticated `get-user-details` endpoint. No cookie, token, or
+Authorization header is involved — a read-only scraper needs no session.
+
+### Fail-soft rules (new)
+
+- HTTP 401/403 (auth added mid-season) → abort run, keep last good data, alert
+- HTTP 429 → honor `Retry-After`
+- Repeated 5xx / network errors → abort, alert; never loop
+- Keep the inter-request delay at 0.5s or higher; do not access admin routes
+  if encountered
+
+### No entries-list endpoint
+
+There is no separate entries/receipts endpoint in 2026 — entry data is the
+`number_of_entries` + `accumulated_amount` fields on user details. Since these
+totals grow during the raffle, capture a snapshot whenever a total changes (see
+`entry_snapshots` sketch in `schema.sql`); a flat current-values table cannot
+preserve that history.

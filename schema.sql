@@ -47,3 +47,26 @@ CREATE TABLE IF NOT EXISTS `audit_trail` (
 -- FOREIGN KEY (`id_external`) REFERENCES `swc_data` (`id_external`)
 -- ON DELETE CASCADE
 -- ON UPDATE CASCADE;
+
+-- ---------------------------------------------------------------------------
+-- 2026 evolution (proposed; commented until adopted)
+--
+-- The 2026 API returns additional fields. Suggested upgrade:
+--   ALTER TABLE `swc_data`
+--     ADD COLUMN `birthdate` DATE NULL COMMENT 'From 2026 API',
+--     ADD COLUMN `gender` VARCHAR(20) NULL,
+--     ADD COLUMN `complete_address` VARCHAR(255) NULL;
+--   (`age` is derivable from `birthdate` — store one, not both.)
+--
+-- Entry history (2026): totals grow during the raffle and the API only exposes
+-- CURRENT values, so a flat table loses history. Capture a snapshot whenever a
+-- total changes:
+--
+-- CREATE TABLE IF NOT EXISTS `entry_snapshots` (
+--   `id_external` INT NOT NULL,
+--   `observed_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+--   `number_of_entries` INT NOT NULL,
+--   `accumulated_amount` DECIMAL(10,2) NOT NULL,
+--   PRIMARY KEY (`id_external`, `observed_at`)
+-- ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+--   COMMENT='Point-in-time entry totals; insert only when a total changes';
