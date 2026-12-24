@@ -57,6 +57,25 @@ scraper-alpha/
    # Edit config.yaml with your database credentials and API endpoint
    ```
 
+## 2026 Site Changes (Dec 2026 recon)
+
+- `get-user-details` is still unauthenticated; the user object now also returns
+  `birthdate`, `age`, `gender`, `complete_address` (schema evolution in
+  `schema.sql`).
+- `accumulated_amount` arrives as a **decimal string** — parse as DECIMAL, not
+  float.
+- User IDs are sparse at the low end (`userId=1` → 404): use the
+  binary-search-then-sweep strategy in `API_SCRAPING_ALGORITHM.md`.
+- **No separate entries/receipts endpoint exists** — entry data is the
+  `number_of_entries` + `accumulated_amount` fields. A snapshots table
+  (`entry_snapshots`, sketched in `schema.sql`) preserves entry growth over the
+  raffle period; a flat current-values table cannot.
+- **Login is cosmetic for read access**: the dashboard itself reads from the
+  public endpoint (login response is stashed in `sessionStorage`; no
+  cookie/token/Authorization header). No session needed for scraping.
+- Privacy: the endpoint returns third-party personal data unauthenticated.
+  Keep scraped data local; never publish the dataset.
+
 ## Configuration
 
 Edit `config.yaml` with your settings:
