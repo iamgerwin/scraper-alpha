@@ -10,6 +10,10 @@ This is the original design, still used by `scrape_swc_data.py`. It is kept
 to show the reasoning; [why it can miss records](#coverage-and-security-lessons)
 is explained below.
 
+Two claims in the original text do not match the script: network errors are
+not logged separately from misses when counting toward the stop, and the
+method does not guarantee that it finds new IDs or handles sparse ones.
+
 ### Problem Statement
 
 We need to scrape user data from an API endpoint where:
@@ -192,9 +196,10 @@ socket timeouts alone may leave DNS resolution waiting.
 - **Scheduling:** the revised schedule is midnight and noon Asia/Manila
   (`0 0,12 * * *` in that zone), December 1, 2026 through January 31, 2027
   inclusive. The worker reads the start date but currently only checks the
-  end. It sets a finalization marker in memory without saving it. Before
-  relying on one-time archival, guard both dates, persist the marker after
-  a verified archive and test a second invocation in a fresh process.
+  end. The finalization marker was first set in memory without being saved,
+  so every later run would have repeated the final export. The deployment
+  now saves it. Test one-time actions with a second invocation that reloads
+  state from disk. Guard both dates before reusing the worker.
 - **Dashboard:** rebuilding NocoDB tables repeatedly exhausted the SQLite
   connection pool. Reuse matching schemas, add missing tables and reserve
   rebuilds for incompatible changes. Verify record reads after publishing.
