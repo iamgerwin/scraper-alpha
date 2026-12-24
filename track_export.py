@@ -12,6 +12,10 @@ from decimal import Decimal
 from pathlib import Path
 
 
+# Sanity bound, far above any plausible count; larger values mean a bad export.
+MAX_ENTRIES = 1_000_000
+
+
 def now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -27,7 +31,7 @@ def records(source):
         entries = row.get("number_of_entries")
         amount = row.get("accumulated_amount")
         if (type(uid) is not int or uid <= 0 or
-                type(entries) is not int or entries < 0 or
+                type(entries) is not int or not 0 <= entries <= MAX_ENTRIES or
                 not isinstance(amount, str) or
                 not re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,2})?", amount)):
             raise ValueError("invalid totals")
@@ -51,9 +55,10 @@ def ingest(db, source):
                            ((rid, *row) for row in records(source)))
             db.execute("UPDATE runs SET status='success', finished_at=? WHERE id=?",
                        (now(), rid))
-            new, changes, net = db.execute("""
+            new, changes, net, drops = db.execute("""
                 SELECT count(*) FILTER (WHERE delta IS NULL),
-                       count(*) FILTER (WHERE delta <> 0), coalesce(sum(delta), 0)
+                       count(*) FILTER (WHERE delta <> 0), coalesce(sum(delta), 0),
+                       count(*) FILTER (WHERE delta < 0)
                 FROM history WHERE run_id=?
             """, (rid,)).fetchone()
             baseline = not db.execute(
@@ -65,7 +70,10 @@ def ingest(db, source):
                        (now(), rid))
         raise
     if not baseline and (new or changes):
-        return f"{new} new users, {changes} entry changes (net {net:+d} existing entries)"
+        summary = f"{new} new users, {changes} entry changes (net {net:+d} existing entries)"
+        if drops:
+            summary += f"; WARNING: {drops} entry count(s) decreased, review history"
+        return summary
 
 
 def main():

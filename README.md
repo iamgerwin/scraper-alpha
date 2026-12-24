@@ -26,9 +26,10 @@ python3 -m unittest discover -s tests -v
 The baseline is silent. The second import prints
 `0 new users, 1 entry changes (net +1 existing entries)`. Replaying it
 records another observation silently. Progress-only changes also stay quiet.
+A falling entry count is stored, and the summary adds a warning.
 
 Import files in chronological order. Each file must be a nonempty JSON
-array with unique positive integer IDs, nonnegative integer entry counts
+array with unique positive integer IDs, integer entry counts (0–1,000,000)
 and decimal strings for progress (₱0–₱2,999.99, at most two decimal places).
 Use pseudonymous IDs and omit profile fields. Keep `data/` private (0700)
 and exports private (0600). The tracker ignores extra fields.
@@ -92,6 +93,7 @@ scraper-alpha/
 
 3. **Set up the database**
    ```bash
+   mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS your_database_name CHARACTER SET utf8mb4"
    mysql -u root -p your_database_name < schema.sql
    ```
 
