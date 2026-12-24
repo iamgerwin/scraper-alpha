@@ -49,7 +49,8 @@ CREATE TABLE IF NOT EXISTS `audit_trail` (
 -- ON UPDATE CASCADE;
 
 -- ---------------------------------------------------------------------------
--- 2026 evolution (proposed; commented until adopted)
+-- Historical MariaDB proposal only. The offline tracker uses tracker.sql
+-- separately; it stores no profiles and derives snapshots from observations.
 --
 -- The 2026 API returns additional fields. Suggested upgrade:
 --   ALTER TABLE `swc_data`
@@ -58,7 +59,7 @@ CREATE TABLE IF NOT EXISTS `audit_trail` (
 --     ADD COLUMN `complete_address` VARCHAR(255) NULL;
 --   (`age` is derivable from `birthdate` — store one, not both.)
 --
--- Entry history (2026): totals grow during the raffle and the API only exposes
+-- Entry history (2026): progress resets at each coupon and the source exposes
 -- CURRENT values, so a flat table loses history. Capture a snapshot whenever a
 -- total changes:
 --

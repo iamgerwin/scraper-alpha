@@ -4,7 +4,16 @@
 
 This document outlines the architectural plan to transform the current concrete SWC scraper implementation into a modular, reusable scraping framework that can handle various websites, scraping strategies, authentication methods, and data storage backends.
 
-## Current Implementation Analysis
+## 2026 implementation status
+
+`track_export.py` exercises a small part of this design: a local JSON source,
+validated totals, one SQLite writer and SQL reporting views. The transaction
+boundary is one export. Tests use synthetic records and an in-memory database.
+The [implementation notes](API_SCRAPING_ALGORITHM.md) distinguish this path
+from the separate deployment's scheduler and dashboard. The framework below
+remains a proposal.
+
+## Original MariaDB script analysis
 
 ### Limitations
 - **Hardcoded Strategy**: Sequential ID-based scraping only
@@ -12,7 +21,7 @@ This document outlines the architectural plan to transform the current concrete 
 - **Single Storage Backend**: MariaDB only with fixed schema
 - **Limited Error Handling**: Only handles consecutive 404s
 - **No Authentication Support**: Cannot handle secured endpoints
-- **Static Configuration**: Database credentials and settings hardcoded
+- **Static Configuration**: YAML settings loaded once at startup
 - **No Session Management**: Cannot maintain state across requests
 - **Limited HTTP Features**: No header extraction, cookie handling, or response type variety
 

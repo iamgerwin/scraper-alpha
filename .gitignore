@@ -1,6 +1,10 @@
 # Sensitive configuration files
 config.yaml
 .env
+.env.*
+evidence/
+*.db-*
+*.sqlite-*
 *.env
 secrets.yaml
 credentials.yaml
