@@ -4,11 +4,52 @@
 
 ## Overview
 
-This project is a learning exercise in web scraping, featuring a basic scraper implementation that collects user data from an API and stores it in a MariaDB database with comprehensive audit trail tracking.
+This project compares the original MariaDB scraper with a local SQLite tracker for authorized SWC 2026 exports. See [technical notes](API_SCRAPING_ALGORITHM.md) for the security review, data model and scheduling lessons.
+
+## 2026 tracker: try it offline
+
+Use Python 3.11+ on Linux or macOS with SQLite 3.30+. The tracker uses only
+the standard library. From the repository root, try this synthetic example
+in a fresh checkout:
+
+```sh
+mkdir -m 700 data
+(umask 077
+echo '[{"id":1,"number_of_entries":0,"accumulated_amount":"2999.99"}]' > data/before.json
+echo '[{"id":1,"number_of_entries":1,"accumulated_amount":"0.01"}]' > data/after.json
+)
+python3 track_export.py data/before.json
+python3 track_export.py data/after.json
+python3 -m unittest discover -s tests -v
+```
+
+The baseline is silent. The second import prints
+`0 new users, 1 entry changes (net +1 existing entries)`. Replaying it
+records another observation silently. Progress-only changes also stay quiet.
+
+Import files in chronological order. Each file must be a nonempty JSON
+array with unique positive integer IDs, nonnegative integer entry counts
+and decimal strings for progress (₱0–₱2,999.99, at most two decimal places).
+Use pseudonymous IDs and omit profile fields. Keep `data/` private (0700)
+and exports private (0600). The tracker ignores extra fields.
+
+Inspect `data/tracker.db` with a SQLite client:
+
+```sql
+SELECT * FROM runs ORDER BY id DESC;
+SELECT * FROM observations ORDER BY run_id, user_id;
+SELECT * FROM history ORDER BY run_id, user_id;
+SELECT * FROM leaderboard ORDER BY position, user_id;
+```
+
+## Original MariaDB scraper
+
+The remaining setup instructions apply to `scrape_swc_data.py` only.
+Use it only with systems and records you have permission to access.
 
 ## Features
 
-- **Adaptive Scraping**: Automatically detects the end of available data
+- **Adaptive Scraping**: Stops after a configurable failure streak; coverage is uncertain
 - **Rate Limiting**: Configurable delay between requests to be respectful to servers
 - **Audit Trail**: Tracks all data changes (INSERT/UPDATE) for compliance and debugging
 - **UUID v7 Support**: Uses time-ordered UUIDs for better database indexing
@@ -20,6 +61,9 @@ This project is a learning exercise in web scraping, featuring a basic scraper i
 ```
 scraper-alpha/
 ├── scrape_swc_data.py      # Main scraper script
+├── track_export.py         # Offline 2026 importer
+├── tracker.sql             # SQLite audit tables and views
+├── tests/                  # Synthetic tracker tests
 ├── config.yaml.example     # Example configuration file
 ├── schema.sql              # Database schema
 ├── SCRAPER_SCRIPT_PLAN.md  # Future architecture plan
@@ -48,7 +92,7 @@ scraper-alpha/
 
 3. **Set up the database**
    ```bash
-   mysql -u root -p < schema.sql
+   mysql -u root -p your_database_name < schema.sql
    ```
 
 4. **Configure the scraper**
@@ -56,25 +100,6 @@ scraper-alpha/
    cp config.yaml.example config.yaml
    # Edit config.yaml with your database credentials and API endpoint
    ```
-
-## 2026 Site Changes (Dec 2026 recon)
-
-- `get-user-details` is still unauthenticated; the user object now also returns
-  `birthdate`, `age`, `gender`, `complete_address` (schema evolution in
-  `schema.sql`).
-- `accumulated_amount` arrives as a **decimal string** — parse as DECIMAL, not
-  float.
-- User IDs are sparse at the low end (`userId=1` → 404): use the
-  binary-search-then-sweep strategy in `API_SCRAPING_ALGORITHM.md`.
-- **No separate entries/receipts endpoint exists** — entry data is the
-  `number_of_entries` + `accumulated_amount` fields. A snapshots table
-  (`entry_snapshots`, sketched in `schema.sql`) preserves entry growth over the
-  raffle period; a flat current-values table cannot.
-- **Login is cosmetic for read access**: the dashboard itself reads from the
-  public endpoint (login response is stashed in `sessionStorage`; no
-  cookie/token/Authorization header). No session needed for scraping.
-- Privacy: the endpoint returns third-party personal data unauthenticated.
-  Keep scraped data local; never publish the dataset.
 
 ## Configuration
 
